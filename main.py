@@ -86,13 +86,30 @@ def wide(s, two=False):
     n = len(s)
     x = int.from_bytes(s, "little")
     t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
-    try:
-        lens = bytes(map(len, t.split(b"\x00")[:-1]))
-    except ValueError:
+    if b"\x01" * 99 in t:
         return plain(s)
+    # SWAR prefix sums: P's byte at a run end holds (run length - 1),
+    # built by doubling steps masked to windows of continuation bytes,
+    # instead of splitting the mask into one bytes object per run.
+    a = int.from_bytes(t, "little")
+    w = a
+    windows = []
+    for k in (1, 2, 4, 8, 16, 32, 64):
+        windows.append((k, w))
+        w = w & (w << (k * 8))
+    p = a
+    for k, w in windows:
+        m = w << 8
+        m |= m << 1
+        m |= m << 2
+        m |= m << 4
+        p = p + ((p << (k * 8)) & m)
+    m = a
+    m |= m << 1
+    m |= m << 2
+    m |= m << 4
+    lens = (p | m).to_bytes(n, "little").translate(None, delete=b"\xff")
     mx = max(lens, default=0)
-    if mx >= 99:
-        return plain(s)
     runs = len(lens)
     if two:
         first = s[0]
