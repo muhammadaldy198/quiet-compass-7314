@@ -134,12 +134,39 @@ def wide(s, two=False):
     return bytes(out).translate(None, delete=b" ")
 
 
+def segmented(s):
+    # Cut the line at every run of 100+ letters: those tokens are
+    # written directly and the stretches between them go through the
+    # SWAR wide path, whose byte lanes only hold counts under 100.
+    n = len(s)
+    x = int.from_bytes(s, "little")
+    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
+    out = bytearray()
+    pos = 0
+    needle = b"\x01" * 99
+    while True:
+        i = t.find(needle, pos)
+        if i < 0:
+            break
+        start = max(pos, t.rfind(b"\x00", pos, i) + 1)
+        end = t.find(b"\x00", i)
+        if end < 0:
+            end = n - 1
+        if start > pos:
+            out += wide(s[pos:start])
+        out += s[start:start + 1] + str(end + 1 - start).encode()
+        pos = end + 1
+    if pos < n:
+        out += wide(s[pos:])
+    return out
+
+
 def encode(s):
     n = len(s)
     if n >= 850000:
         if s[:100] == s[:1] * 100 and s.count(s[:1]) == n:
             return s[:1] + str(n).encode()
-        return blocked(s)
+        return segmented(s)
     if n <= 220000:
         x = int.from_bytes(s, "little")
         if b"\x00" not in (x ^ (x >> 8)).to_bytes(n, "little")[:-1]:
