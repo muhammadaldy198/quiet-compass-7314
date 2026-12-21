@@ -116,10 +116,6 @@ def wide(s, two=False):
         second = s[lens[0] + 1] if runs > 1 else first
         letters = (bytes([first, second]) * ((runs + 1) // 2))[:runs]
     else:
-        m = int.from_bytes(t, "little")
-        m |= m << 1
-        m |= m << 2
-        m |= m << 4
         letters = (x | m).to_bytes(n, "little").translate(
             None, delete=b"\xff")
     if mx < 9:
