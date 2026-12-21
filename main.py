@@ -95,21 +95,26 @@ def wide(s, two=False):
     # Window masks: wK's byte i is 1 when the K bytes ending at i are
     # all continuation bytes.  Multiplying a 0/1-byte mask by 255
     # spreads each 1 to a full 0xff byte lane.
-    w1 = a
-    w2 = w1 & (w1 << 8)
-    w4 = w2 & (w2 << 16)
-    w8 = w4 & (w4 << 32)
-    w16 = w8 & (w8 << 64)
-    w32 = w16 & (w16 << 128)
-    w64 = w32 & (w32 << 256)
     p = a
-    p += (p << 8) & ((w1 << 8) * 255)
-    p += (p << 16) & ((w2 << 8) * 255)
-    p += (p << 32) & ((w4 << 8) * 255)
-    p += (p << 64) & ((w8 << 8) * 255)
-    p += (p << 128) & ((w16 << 8) * 255)
-    p += (p << 256) & ((w32 << 8) * 255)
-    p += (p << 512) & ((w64 << 8) * 255)
+    w = a
+    p += (p << 8) & ((w << 8) * 255)
+    w = w & (w << 8)
+    p += (p << 16) & ((w << 8) * 255)
+    w = w & (w << 16)
+    if w:
+        p += (p << 32) & ((w << 8) * 255)
+        w = w & (w << 32)
+        if w:
+            p += (p << 64) & ((w << 8) * 255)
+            w = w & (w << 64)
+            if w:
+                p += (p << 128) & ((w << 8) * 255)
+                w = w & (w << 128)
+                if w:
+                    p += (p << 256) & ((w << 8) * 255)
+                    w = w & (w << 256)
+                    if w:
+                        p += (p << 512) & ((w << 8) * 255)
     m = a * 255
     lens = (p | m).to_bytes(n, "little").translate(None, delete=b"\xff")
     mx = max(lens, default=0)
