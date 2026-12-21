@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: MIT
 import posix
 
+# Digit lanes for a run length stored as (length - 1) in one byte:
+# FIRST is the leading decimal digit of the length, SECOND the trailing
+# digit, or a space placeholder that is deleted for one-digit lengths.
+FIRST = bytes(48 + v + 1 if v < 9 else 48 + (v + 1) // 10
+              for v in range(256))
+SECOND = bytes(32 if v < 9 else 48 + (v + 1) % 10 for v in range(256))
+MASK = bytes([1]) + bytes(255)
+
 
 def plain(s):
     out = bytearray()
@@ -67,38 +75,45 @@ def blocked(s):
     return out
 
 
-def wide(s, x, y):
+def wide(s, two=False):
     # Whole-string integer XOR marks every letter that continues a run
-    # with a zero byte.  Splitting that mask gives run lengths, masking
-    # the input gives run letters, and slice assignment interleaves the
-    # two in C.  Only used when no run is longer than 99 letters, so
-    # every count fits the two digit lanes below.
+    # with a zero byte.  Splitting that mask gives run lengths in C, and
+    # slice assignment interleaves letters and digit lanes in C.  Only
+    # used when no run is longer than 99 letters, so every count fits
+    # the two digit lanes.  With a two-letter alphabet the run letters
+    # strictly alternate, so the letter lane is a repeated pair instead
+    # of an extracted subsequence.
     n = len(s)
-    t = y.translate(bytes([1]) + bytes(255))
+    x = int.from_bytes(s, "little")
+    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
     try:
         lens = bytes(map(len, t.split(b"\x00")[:-1]))
     except ValueError:
         return plain(s)
-    if max(lens, default=0) >= 99:
+    mx = max(lens, default=0)
+    if mx >= 99:
         return plain(s)
-    m = int.from_bytes(t, "little")
-    m |= m << 1
-    m |= m << 2
-    m |= m << 4
-    letters = (x | m).to_bytes(n, "little").translate(None, delete=b"\xff")
-    runs = len(letters)
-    first = bytes(
-        48 + v + 1 if v < 9 else 48 + (v + 1) // 10 for v in range(256))
-    if max(lens, default=0) < 9:
+    runs = len(lens)
+    if two:
+        first = s[0]
+        second = s[lens[0] + 1] if runs > 1 else first
+        letters = (bytes([first, second]) * ((runs + 1) // 2))[:runs]
+    else:
+        m = int.from_bytes(t, "little")
+        m |= m << 1
+        m |= m << 2
+        m |= m << 4
+        letters = (x | m).to_bytes(n, "little").translate(
+            None, delete=b"\xff")
+    if mx < 9:
         out = bytearray(2 * runs)
         out[::2] = letters
-        out[1::2] = lens.translate(first)
+        out[1::2] = lens.translate(FIRST)
         return out
-    second = bytes(32 if v < 9 else 48 + (v + 1) % 10 for v in range(256))
     out = bytearray(3 * runs)
     out[::3] = letters
-    out[1::3] = lens.translate(first)
-    out[2::3] = lens.translate(second)
+    out[1::3] = lens.translate(FIRST)
+    out[2::3] = lens.translate(SECOND)
     return bytes(out).translate(None, delete=b" ")
 
 
@@ -110,12 +125,16 @@ def encode(s):
         return blocked(s)
     if n <= 220000:
         x = int.from_bytes(s, "little")
-        y = (x ^ (x >> 8)).to_bytes(n, "little")
-        if b"\x00" not in y[:-1]:
+        if b"\x00" not in (x ^ (x >> 8)).to_bytes(n, "little")[:-1]:
             # Every run has length one: interleaving is one C join.
             return ("1".join(s.decode()) + "1").encode()
-        return wide(s, x, y)
-    return plain(s)
+        return wide(s)
+    sample = set(s[:4096])
+    if len(sample) == 2:
+        a, b = sample
+        if not s.translate(None, delete=bytes([a, b])):
+            return wide(s, two=True)
+    return wide(s)
 
 
 def main():
