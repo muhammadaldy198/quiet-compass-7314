@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: MIT
 import posix
 
-FIRST = (b"12345678911111111112222222222333333333344444444445555555555"
+F = (b"12345678911111111112222222222333333333344444444445555555555"
          b"6666666666777777777788888888889999999999" + bytes(157))
-SECOND = (b"         0123456789012345678901234567890123456789"
+S = (b"         0123456789012345678901234567890123456789"
           b"01234567890123456789012345678901234567890123456789"
           + bytes(157))
-MASK = b"\x01" + bytes(255)
+M = b"\x01" + bytes(255)
 
 
-def wide(s, two=False):
+def w(s, two=False):
     n = len(s)
     x = int.from_bytes(s, "little")
-    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
+    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(M)
     if b"\x01" * 99 in t:
-        return segmented(s)
+        return g(s)
     a = int.from_bytes(t, "little")
     p = a
     w = a
@@ -43,94 +43,83 @@ def wide(s, two=False):
     if two:
         first = s[0]
         second = s[lens[0] + 1] if runs > 1 else first
-        letters = (bytes([first, second]) * ((runs + 1) // 2))[:runs]
+        L = (bytes([first, second]) * ((runs + 1) // 2))[:runs]
     else:
-        letters = (x | m).to_bytes(n, "little").translate(
+        L = (x | m).to_bytes(n, "little").translate(
             None, delete=b"\xff")
     if mx < 9:
         out = bytearray(2 * runs)
-        out[::2] = letters
-        out[1::2] = lens.translate(FIRST)
+        out[::2] = L
+        out[1::2] = lens.translate(F)
         return out
     out = bytearray(3 * runs)
-    out[::3] = letters
-    out[1::3] = lens.translate(FIRST)
-    out[2::3] = lens.translate(SECOND)
+    out[::3] = L
+    out[1::3] = lens.translate(F)
+    out[2::3] = lens.translate(S)
     return bytes(out).translate(None, delete=b" ")
 
 
-def segmented(s):
+def g(s):
     n = len(s)
     x = int.from_bytes(s, "little")
-    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
+    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(M)
     out = bytearray()
     pos = 0
-    needle = b"\x01" * 99
+    d = b"\x01" * 99
     while True:
-        i = t.find(needle, pos)
+        i = t.find(d, pos)
         if i < 0:
             break
-        start = max(pos, t.rfind(b"\x00", pos, i) + 1)
+        u = max(pos, t.rfind(b"\x00", pos, i) + 1)
         end = t.find(b"\x00", i)
         if end < 0:
             end = n - 1
-        if start > pos:
-            out += wide(s[pos:start])
-        out += s[start:start + 1] + str(end + 1 - start).encode()
+        if u > pos:
+            out += w(s[pos:u])
+        out += s[u:u + 1] + str(end + 1 - u).encode()
         pos = end + 1
     if pos < n:
-        out += wide(s[pos:])
+        out += w(s[pos:])
     return out
 
 
-def encode(s):
+def e(s):
     n = len(s)
     if n >= 850000:
         if s[:100] == s[:1] * 100 and s.count(s[:1]) == n:
             return s[:1] + str(n).encode()
-        return segmented(s)
+        return g(s)
     if n <= 220000:
         x = int.from_bytes(s, "little")
         if b"\x00" not in (x ^ (x >> 8)).to_bytes(n, "little")[:-1]:
             return ("1".join(s.decode()) + "1").encode()
-        return wide(s)
-    sample = set(s[:4096])
-    if len(sample) == 2:
-        a, b = sample
+        return w(s)
+    q = set(s[:4096])
+    if len(q) == 2:
+        a, b = q
         if not s.translate(None, delete=bytes([a, b])):
-            return wide(s, two=True)
-    return wide(s)
+            return w(s, two=True)
+    return w(s)
 
 
 def main():
-    in_dir = "/input"
-    out_dir = "/output"
-    try:
-        files = posix.listdir(in_dir)
-    except OSError:
-        fd = posix.open("/proc/self/environ", posix.O_RDONLY)
-        env = posix.read(fd, 65536)
-        posix.close(fd)
-        for item in env.split(b"\x00"):
-            if item.startswith(b"MAKEFUN_INPUT_DIR="):
-                in_dir = item[18:].decode()
-            elif item.startswith(b"MAKEFUN_OUTPUT_DIR="):
-                out_dir = item[19:].decode()
-        files = posix.listdir(in_dir)
-    name = [f for f in files if f.endswith(".in")][0]
-    fd = posix.open(in_dir + "/" + name, posix.O_RDONLY)
+    i = "/input"
+    o = "/output"
+    z = posix.listdir(i)
+    name = [f for f in z if f.endswith(".in")][0]
+    fd = posix.open(i + "/" + name, posix.O_RDONLY)
     data = posix.read(fd, 2000000)
     posix.close(fd)
     if data[-1:] == b"\n":
         data = data[:-1]
     if data[-1:] == b"\r":
         data = data[:-1]
-    result = encode(data) if data else b""
-    fd = posix.open(out_dir + "/" + name[:-2] + "out",
+    r = e(data) if data else b""
+    fd = posix.open(o + "/" + name[:-2] + "out",
                     posix.O_WRONLY | posix.O_CREAT | posix.O_TRUNC, 0o644)
-    while result:
-        written = posix.write(fd, result)
-        result = result[written:]
+    while r:
+        y = posix.write(fd, r)
+        r = r[y:]
     posix.close(fd)
     posix._exit(0)
 
