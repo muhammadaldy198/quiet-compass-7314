@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: MIT
 import posix
 
-# Digit lanes for a run length stored as (length - 1) in one byte:
-# FIRST is the leading decimal digit of the length, SECOND the trailing
-# digit, or a space placeholder that is deleted for one-digit lengths.
 FIRST = bytes(48 + v + 1 if v < 9 else 48 + (v + 1) // 10
               for v in range(256))
 SECOND = bytes(32 if v < 9 else 48 + (v + 1) % 10 for v in range(256))
@@ -34,67 +31,13 @@ def plain(s):
     return out
 
 
-def blocked(s):
-    # Long uniform stretches are skipped a block at a time; the rest uses
-    # the same tight per-letter loop as plain().
-    out = bytearray()
-    ap = out.append
-    prev = s[0]
-    n = 0
-    for i in range(0, len(s), 1024):
-        blk = s[i:i + 1024]
-        if blk.count(blk[:1]) == len(blk):
-            c = blk[0]
-            if c == prev:
-                n += len(blk)
-            else:
-                ap(prev)
-                if n < 10:
-                    ap(48 + n)
-                else:
-                    out += str(n).encode()
-                prev = c
-                n = len(blk)
-            continue
-        for c in blk:
-            if c != prev:
-                ap(prev)
-                if n < 10:
-                    ap(48 + n)
-                else:
-                    out += str(n).encode()
-                prev = c
-                n = 1
-            else:
-                n += 1
-    ap(prev)
-    if n < 10:
-        ap(48 + n)
-    else:
-        out += str(n).encode()
-    return out
-
-
 def wide(s, two=False):
-    # Whole-string integer XOR marks every letter that continues a run
-    # with a zero byte.  Splitting that mask gives run lengths in C, and
-    # slice assignment interleaves letters and digit lanes in C.  Only
-    # used when no run is longer than 99 letters, so every count fits
-    # the two digit lanes.  With a two-letter alphabet the run letters
-    # strictly alternate, so the letter lane is a repeated pair instead
-    # of an extracted subsequence.
     n = len(s)
     x = int.from_bytes(s, "little")
     t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
     if b"\x01" * 99 in t:
         return plain(s)
-    # SWAR prefix sums: P's byte at a run end holds (run length - 1),
-    # built by doubling steps masked to windows of continuation bytes,
-    # instead of splitting the mask into one bytes object per run.
     a = int.from_bytes(t, "little")
-    # Window masks: wK's byte i is 1 when the K bytes ending at i are
-    # all continuation bytes.  Multiplying a 0/1-byte mask by 255
-    # spreads each 1 to a full 0xff byte lane.
     p = a
     w = a
     p += (p << 8) & ((w << 8) * 255)
@@ -139,9 +82,6 @@ def wide(s, two=False):
 
 
 def segmented(s):
-    # Cut the line at every run of 100+ letters: those tokens are
-    # written directly and the stretches between them go through the
-    # SWAR wide path, whose byte lanes only hold counts under 100.
     n = len(s)
     x = int.from_bytes(s, "little")
     t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
@@ -174,7 +114,6 @@ def encode(s):
     if n <= 220000:
         x = int.from_bytes(s, "little")
         if b"\x00" not in (x ^ (x >> 8)).to_bytes(n, "little")[:-1]:
-            # Every run has length one: interleaving is one C join.
             return ("1".join(s.decode()) + "1").encode()
         return wide(s)
     sample = set(s[:4096])
@@ -191,8 +130,6 @@ def main():
     try:
         files = posix.listdir(in_dir)
     except OSError:
-        # Local process driver: directories arrive through the
-        # environment instead of the /input and /output mounts.
         fd = posix.open("/proc/self/environ", posix.O_RDONLY)
         env = posix.read(fd, 65536)
         posix.close(fd)
