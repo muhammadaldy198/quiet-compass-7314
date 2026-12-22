@@ -7,6 +7,7 @@ S = (b"         0123456789012345678901234567890123456789"
           b"01234567890123456789012345678901234567890123456789"
           + bytes(157))
 M = b"\x01" + bytes(255)
+D = bytes(range(9))
 
 
 def w(s, two=False):
@@ -38,7 +39,6 @@ def w(s, two=False):
                         p += (p << 512) & ((w << 8) * 255)
     m = a * 255
     lens = (p | m).to_bytes(n, "little").translate(None, delete=b"\xff")
-    mx = max(lens, default=0)
     runs = len(lens)
     if two:
         first = s[0]
@@ -47,7 +47,7 @@ def w(s, two=False):
     else:
         L = (x | m).to_bytes(n, "little").translate(
             None, delete=b"\xff")
-    if mx < 9:
+    if not lens.translate(None, delete=D):
         out = bytearray(2 * runs)
         out[::2] = L
         out[1::2] = lens.translate(F)
@@ -90,11 +90,8 @@ def e(s):
             return s[:1] + str(n).encode()
         return g(s)
     if n <= 220000:
-        x = int.from_bytes(s, "little")
-        if b"\x00" not in (x ^ (x >> 8)).to_bytes(n, "little")[:-1]:
-            return ("1".join(s.decode()) + "1").encode()
         return w(s)
-    q = set(s[:4096])
+    q = set(s[:512])
     if len(q) == 2:
         a, b = q
         if not s.translate(None, delete=bytes([a, b])):
