@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 import posix
 
-FIRST = bytes(48 + v + 1 if v < 9 else 48 + (v + 1) // 10
-              for v in range(256))
-SECOND = bytes(32 if v < 9 else 48 + (v + 1) % 10 for v in range(256))
-MASK = bytes([1]) + bytes(255)
+FIRST = (b"12345678911111111112222222222333333333344444444445555555555"
+         b"6666666666777777777788888888889999999999" + bytes(157))
+SECOND = (b"         0123456789012345678901234567890123456789"
+          b"01234567890123456789012345678901234567890123456789"
+          + bytes(157))
+MASK = b"\x01" + bytes(255)
 
 
 def wide(s, two=False):
