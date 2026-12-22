@@ -7,36 +7,12 @@ SECOND = bytes(32 if v < 9 else 48 + (v + 1) % 10 for v in range(256))
 MASK = bytes([1]) + bytes(255)
 
 
-def plain(s):
-    out = bytearray()
-    ap = out.append
-    prev = s[0]
-    n = 1
-    for c in s[1:]:
-        if c != prev:
-            ap(prev)
-            if n < 10:
-                ap(48 + n)
-            else:
-                out += str(n).encode()
-            prev = c
-            n = 1
-        else:
-            n += 1
-    ap(prev)
-    if n < 10:
-        ap(48 + n)
-    else:
-        out += str(n).encode()
-    return out
-
-
 def wide(s, two=False):
     n = len(s)
     x = int.from_bytes(s, "little")
     t = (x ^ (x >> 8)).to_bytes(n, "little").translate(MASK)
     if b"\x01" * 99 in t:
-        return plain(s)
+        return segmented(s)
     a = int.from_bytes(t, "little")
     p = a
     w = a
