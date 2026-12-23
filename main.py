@@ -18,6 +18,11 @@ def w(s, two=False, t=None):
         if b"\x01" * 99 in t:
             return g(s)
     a = int.from_bytes(t, "little")
+    if not a:
+        out = bytearray(2 * n)
+        out[::2] = s
+        out[1::2] = b"1" * n
+        return out
     p = a
     w = a
     p += (p << 8) & ((w << 8) * 255)
