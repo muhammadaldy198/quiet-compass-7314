@@ -10,12 +10,13 @@ M = b"\x01" + bytes(255)
 D = bytes(range(9))
 
 
-def w(s, two=False):
+def w(s, two=False, t=None):
     n = len(s)
     x = int.from_bytes(s, "little")
-    t = (x ^ (x >> 8)).to_bytes(n, "little").translate(M)
-    if b"\x01" * 99 in t:
-        return g(s)
+    if t is None:
+        t = (x ^ (x >> 8)).to_bytes(n, "little").translate(M)
+        if b"\x01" * 99 in t:
+            return g(s)
     a = int.from_bytes(t, "little")
     p = a
     w = a
@@ -75,11 +76,11 @@ def g(s):
         if end < 0:
             end = n - 1
         if u > pos:
-            out += w(s[pos:u])
+            out += w(s[pos:u], t=t[pos:u])
         out += s[u:u + 1] + str(end + 1 - u).encode()
         pos = end + 1
     if pos < n:
-        out += w(s[pos:])
+        out += w(s[pos:], t=t[pos:])
     return out
 
 
