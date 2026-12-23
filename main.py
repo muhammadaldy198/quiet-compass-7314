@@ -61,7 +61,7 @@ def w(s, two=False, t=None):
     out[::3] = L
     out[1::3] = lens.translate(F)
     out[2::3] = lens.translate(S)
-    return bytes(out).translate(None, delete=b" ")
+    return out.translate(None, delete=b" ")
 
 
 def g(s):
