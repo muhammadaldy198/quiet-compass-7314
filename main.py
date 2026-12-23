@@ -19,9 +19,8 @@ def w(s, two=False, t=None):
             return g(s)
     a = int.from_bytes(t, "little")
     if not a:
-        out = bytearray(2 * n)
+        out = bytearray(b"1" * (2 * n))
         out[::2] = s
-        out[1::2] = b"1" * n
         return out
     p = a
     w = a
@@ -73,8 +72,8 @@ def g(s):
     pos = 0
     d = b"\x01" * 99
     while True:
-        i = t.find(d, pos)
-        if i < 0:
+        i = t.find(d, pos, n)
+        if i == -1:
             break
         u = max(pos, t.rfind(b"\x00", pos, i) + 1)
         end = t.find(b"\x00", i)
